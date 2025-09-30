@@ -1,0 +1,98 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model ReceiptSession {
+  id            String   @id @default(uuid())
+  status        String
+  merchantName  String?  @map("merchant_name")
+  location      String?
+  receiptDate   DateTime? @map("receipt_date")
+  subtotal      Decimal  @default(0) @db.Decimal(10, 2)
+  tax           Decimal  @default(0) @db.Decimal(10, 2)
+  tip           Decimal  @default(0) @db.Decimal(10, 2)
+  discount      Decimal  @default(0) @db.Decimal(10, 2)
+  createdBy     String   @map("created_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+  expiresAt     DateTime @map("expires_at")
+  shareToken    String?  @unique @map("share_token")
+
+  participants  Participant[]
+  lineItems     LineItem[]
+  adjustments   Adjustment[]
+  settlements   Settlement[]
+
+  @@map("receipt_sessions")
+  @@index([expiresAt])
+}
+
+model Participant {
+  id           String   @id @default(uuid())
+  sessionId    String   @map("session_id")
+  displayName  String   @map("display_name")
+  isOwner      Boolean  @default(false) @map("is_owner")
+  amountOwed   Decimal  @default(0) @db.Decimal(10, 2) @map("amount_owed")
+  amountPaid   Decimal  @default(0) @db.Decimal(10, 2) @map("amount_paid")
+  status       String   @default("pending")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  session      ReceiptSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  settlements  Settlement[]
+
+  @@map("participants")
+  @@index([sessionId])
+}
+
+model LineItem {
+  id             String   @id @default(uuid())
+  sessionId      String   @map("session_id")
+  description    String
+  quantity       Int      @default(1)
+  unitPrice      Decimal  @db.Decimal(10, 2) @map("unit_price")
+  total          Decimal  @db.Decimal(10, 2)
+  category       String?
+  ocrConfidence  Decimal? @db.Decimal(4, 3) @map("ocr_confidence")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  session        ReceiptSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("line_items")
+  @@index([sessionId])
+}
+
+model Adjustment {
+  id         String   @id @default(uuid())
+  sessionId  String   @map("session_id")
+  actor      String
+  type       String
+  payload    Json
+  confidence Decimal? @db.Decimal(4, 3)
+  source     String
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  session    ReceiptSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("adjustments")
+  @@index([sessionId])
+  @@index([createdAt])
+}
+
+model Settlement {
+  id            String   @id @default(uuid())
+  sessionId     String   @map("session_id")
+  participantId String   @map("participant_id")
+  status        String   @default("pending")
+  markedBy      String   @map("marked_by")
+  markedAt      DateTime @default(now()) @map("marked_at")
+  note          String?
+
+  session       ReceiptSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  participant   Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@map("settlements")
+}
